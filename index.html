@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Crypto Evolution Tree: 2008-2026</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0a;--cyan:#22d3ee;--red:#ef4444;--dim:#555;--gold:#fbbf24;
+  --text:#f0f0f0;--text-muted:#888;--card-bg:#111113;--border:#222;
+}
+html,body{height:100%;overflow:hidden;font-family:'Inter','SF Pro Display',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--text)}
+
+#app{display:flex;flex-direction:column;height:100vh}
+
+header{
+  height:52px;display:flex;align-items:center;justify-content:center;
+  border-bottom:1px solid var(--border);flex-shrink:0;z-index:10;background:var(--bg);
+}
+header h1{font-size:17px;font-weight:300;letter-spacing:7px;text-transform:uppercase;color:#666}
+header h1 b{color:var(--cyan);font-weight:600;text-shadow:0 0 20px rgba(34,211,238,.35)}
+
+#canvas-wrapper{flex:1;overflow-x:auto;overflow-y:auto;position:relative}
+#canvas-wrapper::-webkit-scrollbar{height:5px;width:5px}
+#canvas-wrapper::-webkit-scrollbar-track{background:var(--bg)}
+#canvas-wrapper::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:3px}
+
+/* ─── SYNCED TIMELINE ─── */
+#timeline-wrapper{
+  height:72px;border-top:1px solid var(--border);flex-shrink:0;overflow:hidden;
+  position:relative;z-index:10;background:var(--bg);
+}
+#timeline-track{position:relative;height:100%}
+
+.yr-col{
+  position:absolute;top:0;height:100%;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:4px;cursor:pointer;
+  transition:opacity .2s;width:60px;margin-left:-30px;
+}
+.yr-col:hover .yr-num{color:#fff;text-shadow:0 0 12px rgba(34,211,238,.5)}
+.yr-num{font-size:12px;font-weight:600;color:#555;letter-spacing:1px;transition:all .2s}
+.yr-num.in-view{color:var(--cyan)}
+.yr-dots{display:flex;gap:3px;flex-wrap:wrap;justify-content:center;max-width:50px}
+.yr-dot{width:6px;height:6px;border-radius:50%;opacity:.7;transition:transform .2s}
+.yr-col:hover .yr-dot{transform:scale(1.4)}
+.yr-events{
+  position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
+  background:var(--card-bg);border:1px solid var(--border);border-radius:6px;
+  padding:6px 10px;white-space:nowrap;font-size:10px;color:#aaa;
+  pointer-events:none;opacity:0;transition:opacity .2s;z-index:20;
+  box-shadow:0 4px 16px rgba(0,0,0,.6);
+}
+.yr-col:hover .yr-events{opacity:1}
+.yr-events span{display:block;line-height:1.6}
+
+/* ─── TOOLTIP ─── */
+#tooltip{
+  position:fixed;z-index:100;pointer-events:none;opacity:0;
+  transition:opacity .2s,transform .2s;transform:translateY(8px);
+  background:#111113f0;border:1px solid var(--border);border-radius:10px;
+  padding:20px 22px;max-width:460px;min-width:260px;
+  box-shadow:0 12px 48px rgba(0,0,0,.7);backdrop-filter:blur(16px);
+  overflow-y:auto;max-height:80vh;
+}
+#tooltip.visible{opacity:1;transform:translateY(0);pointer-events:auto}
+#tooltip.pinned{pointer-events:auto}
+#tooltip .tt-close{position:absolute;top:8px;right:10px;cursor:pointer;color:#555;font-size:18px;line-height:1;padding:4px;border:none;background:none;transition:color .15s}
+#tooltip .tt-close:hover{color:#fff}
+#tooltip .tt-badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px}
+.badge-active{background:rgba(34,211,238,.15);color:var(--cyan)}
+.badge-crashed{background:rgba(239,68,68,.15);color:var(--red)}
+.badge-dim{background:rgba(85,85,85,.2);color:var(--dim)}
+#tooltip .tt-name{font-size:16px;font-weight:700;margin-bottom:2px}
+#tooltip .tt-date{font-size:11px;color:var(--text-muted);margin-bottom:10px;letter-spacing:.5px}
+#tooltip .tt-desc{font-size:13px;color:#bbb;line-height:1.7;margin-bottom:10px}
+#tooltip .tt-url{margin-bottom:10px}
+#tooltip .tt-url a{font-size:11px;color:#5eead4;text-decoration:none;word-break:break-all;transition:color .15s}
+#tooltip .tt-url a:hover{color:#fff;text-decoration:underline}
+#tooltip .tt-url a::before{content:'🔗 '}
+#tooltip .tt-impact{padding:10px 12px;background:rgba(34,211,238,.04);border-left:2px solid rgba(34,211,238,.3);border-radius:0 6px 6px 0;font-size:12px;color:#8ecfdb;line-height:1.65}
+#tooltip .tt-impact b{color:#5eead4;font-weight:600}
+#tooltip .tt-formula{margin-top:10px;padding:10px 14px;background:rgba(34,211,238,.06);border:1px solid rgba(34,211,238,.12);border-radius:6px;text-align:center}
+
+@keyframes pulse-glow{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes dash-flow{to{stroke-dashoffset:-20}}
+.node-active{animation:pulse-glow 3s ease-in-out infinite}
+.edge-relink{animation:dash-flow 1.2s linear infinite}
+
+.year-grid-line{stroke:var(--cyan);stroke-width:1;stroke-dasharray:4 4;opacity:0;transition:opacity .3s;pointer-events:none}
+.year-grid-line.show{opacity:.3}
+
+#legend{position:absolute;top:10px;right:16px;display:flex;gap:14px;z-index:5;align-items:center}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:10px;color:#666;font-weight:500}
+.legend-dot{width:8px;height:8px;border-radius:50%}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1><b>Crypto</b> Evolution · 2008 — 2026</h1></header>
+  <div id="canvas-wrapper"><div id="legend"></div></div>
+  <div id="timeline-wrapper"><div id="timeline-track"></div></div>
+</div>
+<div id="tooltip">
+  <button class="tt-close">&times;</button>
+  <div class="tt-badge"></div>
+  <div class="tt-name"></div>
+  <div class="tt-date"></div>
+  <div class="tt-desc"></div>
+  <div class="tt-url"></div>
+  <div class="tt-impact"></div>
+  <div class="tt-formula"></div>
+</div>
+
+<script>
+const YEAR_MIN=2008, YEAR_MAX=2026, PX_PER_YEAR=250;
+const MARGIN={top:40,right:140,bottom:40,left:110};
+const SVG_W=MARGIN.left+(YEAR_MAX-YEAR_MIN)*PX_PER_YEAR+MARGIN.right;
+const SVG_H=980;
+const xScale=d3.scaleLinear().domain([YEAR_MIN,YEAR_MAX]).range([MARGIN.left,SVG_W-MARGIN.right]);
+const sizeMap={1:30,2:21,3:15,4:10};
+
+/* ── 3-color palette: cyan / red / gray (+gold for highlight) ── */
+const CLR={cyan:'#22d3ee',red:'#ef4444',dim:'#555',gold:'#fbbf24'};
+function nodeColor(n){
+  if(n.status==='crashed') return CLR.red;
+  if(n.status==='highlight') return CLR.gold;
+  if(n.status==='dim') return CLR.dim;
+  return CLR.cyan;
+}
+
+const nodes=[
+  // ── BTC ──
+  {id:'btc_wp',name:'Bitcoin Whitepaper',year:2008,y:150,level:1,status:'active',impact:10,
+   date:'2008年10月31日',
+   desc:'中本聪（Satoshi Nakamoto）在密码学邮件列表（metzdowd.com）发布《Bitcoin: A Peer-to-Peer Electronic Cash System》白皮书。首次提出基于工作量证明（PoW）和UTXO模型的去中心化电子现金系统，解决了无需可信第三方的"双重支付"问题。',
+   url:'https://bitcoin.org/bitcoin.pdf',
+   fx:'【后续】直接催生了2009年创世区块的诞生和整个加密行业的起点。白皮书中的共识机制思想启发了后续所有区块链项目（ETH、SOL等）。【并行】同期全球金融危机为去中心化金融叙事提供了社会土壤。【未来】作为"数字黄金"叙事的理论基石，影响力将持续数十年。',
+   parent:null,edge:'solid'},
+
+  {id:'genesis',name:'Genesis Block',year:2009,y:150,level:1,status:'active',impact:10,
+   date:'2009年1月3日',
+   desc:'中本聪挖出比特币创世区块（Block #0），coinbase 中嵌入《泰晤士报》当日头版标题 "Chancellor on brink of second bailout for banks"。区块奖励50 BTC，比特币网络正式启动。',
+   url:'https://blockstream.info/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
+   fx:'【后续】标志着比特币从理论走向实践。后续10年的所有扩容之争（SegWit/BCH）、安全事件（Mt.Gox）都根植于此。【并行】2010年5月22日 Laszlo Hanyecz 用1万BTC购买两个披萨，建立了BTC与现实世界的首次价值锚定。【未来】创世区块的信息将作为加密精神图腾永存链上。',
+   parent:'btc_wp',edge:'solid'},
+
+  {id:'ltc',name:'Litecoin',year:2011,y:85,level:3,status:'dim',impact:4,
+   date:'2011年10月7日',
+   desc:'前 Google 工程师 Charlie Lee 创建。采用 Scrypt 算法替代 SHA-256，出块2.5分钟（BTC 为10分钟），总量8400万枚。曾被称为"数字白银"。',
+   url:'https://litecoin.org/',
+   fx:'【后续】证明了"分叉+参数调整"创造新币的可行性，启发了后续数百个BTC变体（如Dogecoin 2013年）。率先激活SegWit（2017年5月），为BTC主网SegWit激活提供了实战验证。【未来】随着更多创新链涌现，LTC技术叙事逐渐消退，但仍因历史地位保有市值。',
+   parent:'genesis',edge:'solid'},
+
+  {id:'mtgox',name:'Mt. Gox 破产',year:2014,y:232,level:2,status:'crashed',impact:7,
+   date:'2014年2月28日',
+   desc:'处理全球约70% BTC交易的日本交易所 Mt. Gox 宣布遭黑客攻击，约85万枚BTC（时值4.5亿美元）被盗并申请破产。BTC从1100美元跌至400美元。',
+   url:'https://en.wikipedia.org/wiki/Mt._Gox',
+   fx:'【后续】直接推动行业对交易所安全审计和用户自托管（"Not your keys, not your coins"）的重视。催生了 Proof of Reserves 等透明度机制。【并行】同期 Bitfinex、Bitstamp 等交易所加强安全措施。【未来】Mt.Gox 债权人赔偿（2024年启动）至今影响BTC市场供需。',
+   parent:'genesis',edge:'solid'},
+
+  {id:'segwit',name:'SegWit 激活',year:2017,y:150,level:2,status:'active',impact:7,
+   date:'2017年8月24日',
+   desc:'隔离见证升级（BIP141）激活。将签名数据从交易主体分离，引入"区块重量"使有效容量提升至约4MB，修复交易延展性漏洞。',
+   url:'https://github.com/bitcoin/bips/blob/master/bip-0141.mediawiki',
+   fx:'【后续】①为闪电网络（Lightning Network）提供技术前提；②为2021年Taproot升级奠定基础；③因路线分歧直接导致BCH硬分叉。【并行】同期比特币价格从1000美元飙升至近2万美元。【未来】SegWit释放的witness空间在6年后被Ordinals协议创造性利用。',
+   parent:'genesis',edge:'solid'},
+
+  {id:'bch',name:'BCH Fork',year:2017,y:65,level:3,status:'dim',impact:5,
+   date:'2017年8月1日',
+   desc:'比特币社区扩容路线分歧达到顶峰。Roger Ver 和比特大陆代表的"大区块派"硬分叉创建 Bitcoin Cash（BCH），区块上限提至8MB（后至32MB）。',
+   url:'https://en.wikipedia.org/wiki/Bitcoin_Cash',
+   fx:'【后续】BCH后续又分裂出BSV（2018年），证明了硬分叉导致社区持续分裂的风险。这场"扩容战争"最终以SegWit路线胜出告终。【并行】分叉事件使市场首次意识到治理机制在去中心化网络中的重要性。【未来】BCH持续边缘化，但"大区块vs小区块"的争论仍在技术社区延续。',
+   parent:'segwit',edge:'solid'},
+
+  {id:'taproot',name:'Taproot 升级',year:2021,y:150,level:3,status:'active',impact:6,
+   date:'2021年11月14日',
+   desc:'Taproot升级（BIP340/341/342）激活，引入Schnorr签名聚合、MAST和Tapscript。提升隐私性（多签与普通交易不可区分）和可编程性，放宽witness数据区容量限制。',
+   url:'https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki',
+   fx:'【后续】直接为2023年Ordinals协议提供了关键技术空间——Taproot的witness区成为刻录铭文的载体。也为BitVM等计算层方案奠定基础。【并行】同期BTC价格创6.9万美元历史新高。【未来】Taproot的可编程性扩展将持续释放BTC生态的创新潜力。',
+   parent:'segwit',edge:'solid'},
+
+  {id:'ordinals',name:'Ordinals / BRC-20',year:2023,y:232,level:2,status:'active',impact:8,
+   date:'2023年1月21日',
+   desc:'Casey Rodarmor推出Ordinals协议，利用SegWit+Taproot的witness空间为每个聪分配唯一序数并可刻录任意数据。BRC-20代币标准引发"铭文热潮"，BTC链上交易量激增10倍。',
+   url:'https://docs.ordinals.com/',
+   fx:'【后续】催生了BitVM、BTC L2（如Stacks sBTC/BOB）等生态项目。重新点燃了"BTC不只是数字黄金"的叙事。【并行】同期以太坊NFT市场遇冷，部分流量转向BTC铭文。矿工手续费收入大幅增长，缓解了减半压力。【未来】BTC生态能否持续繁荣取决于更高效的L2和跨链方案。',
+   parent:'taproot',edge:'solid',renaissance:true,dormant:{from:2017,to:2023}},
+
+  {id:'bitvm',name:'BitVM',year:2023,y:285,level:3,status:'active',impact:5,
+   date:'2023年10月9日',
+   desc:'Robin Linus发表BitVM白皮书。"乐观执行+欺诈证明"——不修改比特币共识规则即可实现图灵完备的链下计算和链上验证。',
+   url:'https://bitvm.org/bitvm.pdf',
+   fx:'【后续】为BTC上构建Rollup和信任最小化跨链桥打开了可能性。多个团队（如Citrea、BitLayer）基于BitVM理念开发BTC L2。【并行】与Ordinals生态互补，共同构成BTC可编程性的两大方向。【未来】若BitVM成熟，BTC可能获得接近以太坊的智能合约能力。',
+   parent:'ordinals',edge:'solid'},
+
+  {id:'btc_etf',name:'BTC Spot ETF',year:2024,y:150,level:1,status:'active',impact:10,
+   date:'2024年1月10日',
+   desc:'美国SEC批准贝莱德iShares(IBIT)、富达(FBTC)等11只比特币现货ETF。首月净流入超40亿美元，IBIT成为史上资金流入最快ETF，推动BTC突破7万美元。',
+   url:'https://www.sec.gov/news/statement/gensler-statement-spot-bitcoin-011023',
+   fx:'【后续】ETF持续吸金推动BTC在2024年底突破10万美元。催生了ETH现货ETF（2024年7月获批）的申请潮。【并行】传统金融机构（摩根士丹利、高盛等）开始向客户提供BTC配置建议。【未来】预计将推动更多主权基金和养老金配置BTC，长期改变加密资产的持有者结构。',
+   parent:'taproot',edge:'solid'},
+
+  // ── ETH ──
+  {id:'eth',name:'Ethereum',year:2015,y:420,level:1,status:'active',impact:10,
+   date:'2015年7月30日',
+   desc:'以太坊主网上线（Frontier阶段），由Vitalik Buterin于2013年底构想，2014年ICO融资1800万美元。引入图灵完备的智能合约虚拟机（EVM），将区块链从"分布式账本"升级为"世界计算机"。',
+   url:'https://ethereum.org/en/whitepaper/',
+   fx:'【后续】EVM成为行业标准，直接催生了ICO(2017)、DeFi(2020)、NFT(2021)等所有链上创新。几乎所有替代公链（BSC/Polygon/Avalanche）都兼容EVM。【并行】与BTC形成"数字黄金+世界计算机"的双核格局。【未来】以太坊路线图（Danksharding/Verkle Trees）将持续定义L1的技术方向。',
+   parent:'btc_wp',edge:'dashed'},
+
+  {id:'dao',name:'The DAO Attack',year:2016,y:352,level:2,status:'crashed',impact:7,
+   date:'2016年6月17日',
+   desc:'去中心化风投基金The DAO遭递归调用漏洞攻击（Reentrancy），攻击者利用fallback函数重入缺陷盗走约360万ETH（约6000万美元，占总供应14%）。社区投票硬分叉回滚。',
+   url:'https://en.wikipedia.org/wiki/The_DAO',
+   fx:'【后续】①导致ETH/ETC链分裂；②深刻影响了所有后续智能合约的安全审计标准（OpenZeppelin等审计库诞生）；③Reentrancy Guard成为合约开发的基本模式。【并行】引发了"代码即法律"vs"社区治理"的根本性哲学讨论。【未来】DAO安全问题的教训至今指导着DeFi协议设计。',
+   parent:'eth',edge:'solid'},
+
+  {id:'etc',name:'ETC',year:2016,y:305,level:3,status:'dim',impact:3,
+   date:'2016年7月20日',
+   desc:'以太坊经典（Ethereum Classic），DAO事件后拒绝回滚的原链延续，坚守"Code is Law"原则。因主流开发者离去和多次51%攻击逐渐边缘化。',
+   url:'https://ethereumclassic.org/',
+   fx:'【后续】多次遭受51%攻击（2019年1月、2020年8月连续三次）证明了低算力PoW链的安全隐患。【并行】成为区块链治理和不可篡改性争论的永久案例。【未来】以太坊转PoS后，部分矿工转向ETC，但其长期前景不明。',
+   parent:'dao',edge:'solid'},
+
+  {id:'eip86',name:'EIP-86 (AA 概念)',year:2016,y:720,level:4,status:'dim',impact:2,
+   date:'2016年（提案阶段）',
+   desc:'Vitalik Buterin提出账户抽象（Account Abstraction）最早提案——让账户支持自定义签名验证，实现社交恢复、Gas代付等功能。因Gas费高和技术不成熟沉寂近8年。',
+   url:'https://eips.ethereum.org/EIPS/eip-86',
+   fx:'【后续】理念在8年后通过ERC-4337（2023年）和EIP-7702（2024年）最终落地，成为Web3大规模采用的关键基础设施。【并行】同期其他改善用户体验的尝试（如meta-transactions）均未从根本上解决问题。【未来】账户抽象被认为是让10亿用户进入Web3的必要条件。',
+   parent:'eth',edge:'dashed',dormant:{from:2016,to:2024}},
+
+  {id:'ico',name:'ICO Bubble',year:2017,y:472,level:2,status:'dim',impact:6,
+   date:'2017年6月–2018年3月（持续约9个月）',
+   desc:'以太坊上ICO热潮癫狂，仅凭白皮书融资数千万美元。2017-2018年超5000个项目总融资超300亿美元，80%以上归零。泡沫验证了以太坊"可编程资产发行平台"的价值。',
+   url:'https://en.wikipedia.org/wiki/Initial_coin_offering',
+   fx:'【后续】①SEC在2018-2019年对多个ICO项目提起诉讼，推动了STO和合规代币发行；②泡沫中存活的项目（如Chainlink/LINK、Aave/LEND）后来成为DeFi核心组件。【并行】同期BTC价格接近2万美元，整个加密市场市值首次突破8000亿。【未来】ICO模式演变为IDO/IEO/Launchpad等，但监管趋势持续收紧。',
+   parent:'eth',edge:'solid'},
+
+  {id:'bancor',name:'Bancor',year:2017,y:522,level:3,status:'dim',impact:4,
+   date:'2017年6月12日',
+   desc:'ICO融资1.53亿美元，最早将AMM概念付诸实践。引入算法驱动的链上流动性池，但因机制复杂（代币须以BNT为中介）表现平平。核心理念后被Uniswap优雅重构。',
+   url:'https://bancor.network/',
+   fx:'【后续】其AMM核心理念（算法定价的流动性池）直接启发了Uniswap的x·y=k模型。没有Bancor的先驱探索，DeFi Summer可能不会发生。【并行】与Kyber Network等早期DEX共同验证了链上交易的可行性。【未来】Bancor V3尝试通过无常损失保护重新竞争，但市场份额已难以恢复。',
+   parent:'eth',edge:'solid'},
+
+  {id:'punks',name:'CryptoPunks',year:2017,y:600,level:4,status:'dim',impact:2,
+   date:'2017年6月23日',
+   desc:'Larva Labs在以太坊上发布10,000个24×24像素头像NFT。诞生于ERC-721之前（使用ERC-20修改版），免费领取无人问津。2021年被重新发现，单个最高成交2370万美元。',
+   url:'https://www.larvalabs.com/cryptopunks',
+   fx:'【后续】直接启发了ERC-721标准的制定（2018年），奠定了整个NFT技术基础。2021年NFT Era的爆发可追溯至CryptoPunks建立的"数字身份"概念。【并行】同期CryptoKitties（2017年12月）导致以太坊网络拥堵，暴露了L1性能瓶颈。【未来】2023年Yuga Labs收购CryptoPunks IP，将其纳入更大的元宇宙叙事。',
+   parent:'eth',edge:'solid',dormant:{from:2017,to:2021}},
+
+  {id:'plasma',name:'Plasma (失败)',year:2018,y:660,level:3,status:'crashed',impact:4,
+   date:'2017年8月11日（白皮书发布）',
+   desc:'Vitalik Buterin和Joseph Poon提出的以太坊L2方案。子链执行交易、主链提交状态根。但数据可用性问题、退出期过长、不支持通用合约等缺陷导致失败。',
+   url:'https://plasma.io/plasma.pdf',
+   fx:'【后续】Plasma的失败教训直接催生了Rollup方案——Rollup通过将所有数据上链解决了数据可用性问题。Optimism/Arbitrum的成功建立在Plasma的失败之上。【并行】同期其他扩容方案（状态通道/侧链）也各有局限。【未来】Plasma的子链思想在Validium/Volition等混合方案中部分复活。',
+   parent:'eth',edge:'solid'},
+
+  {id:'defi',name:'DeFi Summer',year:2020,y:420,level:2,status:'active',impact:9,
+   date:'2020年6月15日（Compound启动流动性挖矿）',
+   desc:'Compound推出"流动性挖矿"引爆DeFi热潮，TVL从5亿暴涨至超100亿美元。Uniswap、Aave、Yearn等快速崛起，链上金融从概念走向大规模实践。',
+   url:'https://defillama.com/',
+   fx:'【后续】①直接催生了Uniswap、Aave等核心DeFi协议的爆发；②为稳定币（USDT/USDC）创造了巨大链上需求；③推动了The Merge——DeFi的繁荣证明了ETH网络的价值。【并行】同期比特币也受益于DeFi热潮，价格开始从3月暴跌低点恢复。【未来】DeFi TVL和交易量的增长推动了L2扩容的紧迫需求。',
+   parent:'eth',edge:'solid'},
+
+  {id:'uniswap',name:'Uniswap',year:2020,y:480,level:2,status:'active',impact:9,
+   date:'2020年5月18日（V2上线）',
+   desc:'Hayden Adams于2018年创建，V2在DeFi Summer爆发。恒定乘积做市商x·y=k，V2移除ETH中介，V3(2021年5月)引入集中流动性。累计交易量超2万亿美元。',
+   formula:'x \\cdot y = k',
+   url:'https://uniswap.org/',
+   fx:'【后续】①重构了Bancor的AMM理念并将其推向主流；②2020年9月空投UNI代币开创了"追溯空投"模式，被后来无数项目效仿；③V3的集中流动性启发了后续DEX创新。【并行】SushiSwap的"吸血鬼攻击"（2020年8月）引发DeFi治理讨论。【未来】Uniswap V4（Hooks机制）将允许高度定制化的流动性池逻辑。',
+   parent:'defi',edge:'solid'},
+
+  {id:'aave',name:'Aave',year:2020,y:358,level:3,status:'active',impact:6,
+   date:'2020年1月8日（V1上线）',
+   desc:'前身ETHLend（2017），2020年转型为资金池借贷协议。首创"闪电贷"——同一交易内完成无抵押借贷和还款。TVL曾超200亿美元。',
+   url:'https://aave.com/',
+   fx:'【后续】闪电贷成为DeFi套利和清算的核心工具，被广泛用于跨协议操作。Aave的多链部署策略推动了L2和替代链的DeFi生态发展。【并行】与Compound形成DeFi借贷双雄格局，共同定义了链上借贷范式。【未来】Aave V4的GHO稳定币和跨链流动性层将扩展其业务边界。',
+   parent:'defi',edge:'solid'},
+
+  {id:'stables',name:'USDT / USDC',year:2020,y:540,level:2,status:'active',impact:8,
+   date:'USDT: 2014年10月6日 / USDC: 2018年9月26日',
+   desc:'USDT(Tether)和USDC(Circle)锚定1美元的中心化稳定币。到2024年USDT市值破1000亿，二者占稳定币90%以上份额，是加密生态的"血液"。',
+   url:'https://tether.to/',
+   fx:'【后续】①为DeFi提供了稳定的定价基准和流动性基础；②LUNA/UST崩盘（2022年）暴露了算法稳定币的风险，反而巩固了USDT/USDC的地位。【并行】TRC-20 USDT在发展中国家跨境汇款中占据主导。【未来】欧盟MiCA和美国稳定币立法将重塑监管格局，USDC的合规优势或将凸显。',
+   parent:'defi',edge:'solid'},
+
+  {id:'nft_era',name:'NFT Era (ERC-721)',year:2021,y:600,level:2,status:'active',impact:8,
+   date:'2021年3月11日（Beeple拍卖成交）',
+   desc:'Beeple《Everydays》在佳士得拍出6934万美元引爆全球。ERC-721赋予数字资产唯一性和链上所有权，NFT扩展到音乐、游戏、虚拟地产等。年交易量超400亿美元。',
+   url:'https://eips.ethereum.org/EIPS/eip-721',
+   fx:'【后续】①催生了OpenSea（市场）、BAYC（社区）等NFT基础设施和文化符号；②吸引耐克、LV等传统品牌入场Web3。【并行】同期DeFi继续发展，NFT为以太坊带来了全新的用户群体（艺术家/收藏家）。【未来】NFT从PFP投机转向实用价值（RWA代币化、链上身份、会员权益），2026世界杯NFT是典型案例。',
+   parent:'eth',edge:'solid',renaissance:true},
+
+  {id:'bayc',name:'BAYC',year:2021,y:642,level:2,status:'active',impact:7,
+   date:'2021年4月23日',
+   desc:'Yuga Labs推出10,000只猿猴头像NFT。铸造0.08 ETH（约190美元），巅峰地板价超150 ETH（约43万美元）。赋予持有者IP商用权和俱乐部文化。',
+   url:'https://boredapeyachtclub.com/',
+   fx:'【后续】①开创了"NFT = IP商用权 + 社区会员"的模式，被后续无数PFP项目效仿；②Yuga Labs收购CryptoPunks和Meebits，收购Otherside虚拟土地，构建NFT帝国。【并行】与Azuki、Doodles等形成蓝筹NFT矩阵。【未来】NFT IP的商业化运营（电影、游戏、品牌合作）将是BAYC的长期方向。',
+   parent:'nft_era',edge:'solid'},
+
+  {id:'opensea',name:'OpenSea',year:2021,y:565,level:2,status:'active',impact:7,
+   date:'2017年12月20日（创立）/ 2021年（爆发）',
+   desc:'2021年成为全球最大NFT市场，月交易量峰值50亿美元，估值133亿。率先实现免Gas挂单（Seaport协议），后面临Blur等竞争者挑战。',
+   url:'https://opensea.io/',
+   fx:'【后续】①Seaport协议成为NFT交易的开源标准；②Blur（2022年10月）通过代币激励和零版税策略颠覆了OpenSea的市场份额，引发NFT市场格局重组。【并行】LooksRare、X2Y2等竞品通过代币激励尝试分流用户。【未来】NFT市场将走向聚合化和专业化，OpenSea 2024年推出OpenSea Pro应对竞争。',
+   parent:'nft_era',edge:'solid'},
+
+  {id:'l2_rollups',name:'Optimistic Rollups',year:2021,y:680,level:2,status:'active',impact:7,
+   date:'2021年8月31日（Arbitrum One主网）/ 2021年12月（Optimism主网）',
+   desc:'L2核心技术：链下批量执行，压缩数据上链，"乐观假设+欺诈证明"保障安全。解决了Plasma的数据可用性问题。Optimism和Arbitrum是两大代表。',
+   url:'https://ethereum.org/en/developers/docs/scaling/optimistic-rollups/',
+   fx:'【后续】①Arbitrum成为L2 TVL第一，证明Rollup扩容的市场需求；②OP Stack的开源使Coinbase(Base)、Worldcoin等快速搭建自有L2。【并行】ZK Rollup(zkSync/StarkNet)作为并行技术路线同步发展。【未来】2024年Dencun升级使L2 Gas降低100倍，Rollup将承载以太坊大部分活动。',
+   parent:'eth',edge:'solid',renaissance:true},
+
+  {id:'cosmos',name:'Cosmos (IBC)',year:2021,y:870,level:3,status:'active',impact:5,
+   date:'2019年3月14日（主网上线）',
+   desc:'Tendermint BFT共识+IBC跨链协议。"区块链互联网"——应用链独立运行，IBC实现跨链传递。60+条链接入，Cosmos SDK成为构建新链的主流框架。',
+   url:'https://cosmos.network/',
+   fx:'【后续】Cosmos SDK成为多条重要链的底层（Cronos/Kava/Sei/dYdX v4/Celestia）。IBC协议为跨链互操作建立了技术标准。【并行】与Polkadot并列为跨链赛道双雄，但采取了截然不同的架构哲学（主权链 vs 共享安全）。【未来】模块化区块链论（Celestia的DA层）脱胎于Cosmos生态，正在重塑L1架构思维。',
+   parent:'eth',edge:'dashed'},
+
+  {id:'polkadot',name:'Polkadot',year:2021,y:912,level:3,status:'active',impact:5,
+   date:'2020年5月26日（主网上线）',
+   desc:'Gavin Wood设计的"中继链+平行链"异构分片架构。共享安全模型和链上治理（OpenGov）是独特创新，平行链通过插槽拍卖获得连接。',
+   url:'https://polkadot.network/',
+   fx:'【后续】平行链拍卖（2021年11月）锁定了大量DOT，验证了共享安全的需求。Substrate框架被多个项目采用。【并行】与Cosmos在跨链赛道竞争，采用不同哲学：Polkadot共享安全 vs Cosmos主权链。【未来】Polkadot 2.0（核心时间/弹性扩展）正在向更灵活的资源分配模型转型。',
+   parent:'eth',edge:'dashed'},
+
+  {id:'luna',name:'LUNA/UST 崩盘',year:2022,y:540,level:1,status:'crashed',impact:9,
+   date:'2022年5月7日–5月13日',
+   desc:'Terra算法稳定币UST脱锚崩溃。UST靠LUNA铸造/销毁维持锚定，信心崩溃后"死亡螺旋"——UST脱锚→LUNA增发→双归零。约400亿美元蒸发。',
+   url:'https://en.wikipedia.org/wiki/Terraform_Labs',
+   fx:'【后续】①连锁导致Three Arrows Capital(3AC)、Celsius、Voyager等机构破产，开启2022年加密寒冬；②全球监管机构加速稳定币立法；③反而巩固了USDT/USDC等法币储备型稳定币的地位。【并行】同月以太坊生态未受直接波及，但市场信心严重受损。【未来】Do Kwon于2023年被逮捕，算法稳定币模式基本被市场抛弃。',
+   parent:'stables',edge:'solid'},
+
+  {id:'merge',name:'The Merge (PoS)',year:2022,y:420,level:1,status:'active',impact:10,
+   date:'2022年9月15日 06:42 UTC',
+   desc:'以太坊完成PoW→PoS历史性切换。不停机将Beacon Chain共识层与执行层无缝合并。能耗降99.95%，通胀率大幅下降甚至通缩（EIP-1559燃烧机制）。',
+   url:'https://ethereum.org/en/roadmap/merge/',
+   fx:'【后续】①能耗论证得以化解，ESG叙事不再成为ETH的障碍；②质押经济（Lido/Rocket Pool）成为新赛道；③为后续Danksharding扩容奠定架构基础。【并行】矿工群体转向ETC/Ravencoin等PoW链，PoW挖矿行业面临转型。【未来】完整Danksharding将使以太坊理论TPS提升至10万+，彻底解决扩容瓶颈。',
+   parent:'defi',edge:'solid'},
+
+  {id:'arbitrum',name:'Arbitrum',year:2022,y:695,level:2,status:'active',impact:7,
+   date:'2021年8月31日（主网上线）',
+   desc:'Offchain Labs开发的Optimistic Rollup L2。交互式多轮欺诈证明，L2 TVL榜首。2023年3月空投ARB，单日领取超60万地址。',
+   url:'https://arbitrum.io/',
+   fx:'【后续】①ARB空投开创了L2代币分发的先例；②Arbitrum Orbit允许第三方创建L3应用链；③推动了2024年Dencun升级后L2生态全面成熟。【并行】与Optimism形成L2双雄，后者以OP Stack开源策略走差异化路线。【未来】Stylus(WASM虚拟机)的引入将使Arbitrum支持Rust/C++编写智能合约。',
+   parent:'l2_rollups',edge:'solid'},
+
+  {id:'zksync',name:'zkSync',year:2023,y:712,level:2,status:'active',impact:7,
+   date:'2023年3月24日（Era主网上线）',
+   desc:'Matter Labs开发的ZK Rollup L2。零知识证明压缩交易，即时终局性确认。首个EVM兼容ZK Rollup，被Vitalik视为扩容"终极方案"。',
+   url:'https://zksync.io/',
+   fx:'【后续】证明了ZK Rollup的EVM兼容性可行，推动了StarkNet、Scroll、Linea等竞品加速开发。ZK技术在隐私和跨链验证领域也有广泛应用。【并行】与Arbitrum/Optimism在L2市场竞争，ZK路线在终局性上有优势，Optimistic路线在兼容性上更成熟。【未来】ZK证明的硬件加速和成本降低将决定ZK Rollup能否成为主流。',
+   parent:'l2_rollups',edge:'solid'},
+
+  {id:'erc4337',name:'ERC-4337 / EIP-7702',year:2024,y:740,level:2,status:'active',impact:7,
+   date:'2023年3月1日（ERC-4337部署）/ 2024年（EIP-7702提案）',
+   desc:'ERC-4337通过UserOperation/Bundler/EntryPoint实现账户抽象。EIP-7702让EOA临时获得合约能力。Vitalik 2016年EIP-86提案的8年落地。',
+   url:'https://eips.ethereum.org/EIPS/eip-4337',
+   fx:'【后续】所有主流钱包（MetaMask/Coinbase Wallet）开始集成AA功能。Biconomy/Pimlico/ZeroDev等AA基础设施快速发展。【并行】L2的低Gas费使AA的额外开销变得可接受，二者互相促进。【未来】AA被认为是让下一个10亿用户进入Web3的关键——消除了助记词、Gas费等所有入门障碍。',
+   parent:'eip86',edge:'solid',renaissance:true},
+
+  {id:'l2_mature',name:'L2 生态成熟',year:2024,y:670,level:2,status:'active',impact:8,
+   date:'2024年3月13日（Dencun升级上线）',
+   desc:'EIP-4844引入blob交易，L2 Gas降10-100倍。Arbitrum/Base(OP Stack)/zkSync/StarkNet并行发展，总TVL超400亿，日活超L1。',
+   url:'https://l2beat.com/',
+   fx:'【后续】Coinbase的Base链凭借OP Stack快速崛起，验证了"企业自建L2"模式。多条L2的并行发展形成"Rollup藤蔓网络"。【并行】EIP-4844也降低了数据可用性成本，推动了Celestia等模块化DA层的发展。【未来】完整Danksharding（EIP-7594）将进一步降低成本，L2可能承载以太坊95%以上的交易活动。',
+   parent:'arbitrum',edge:'solid'},
+
+  {id:'rwa',name:'RWA 现实资产',year:2025,y:460,level:2,status:'active',impact:8,
+   date:'2025年（持续发展中）',
+   desc:'贝莱德BUIDL（代币化国债）破10亿，链上RWA涵盖国债、房地产、私募股权，总规模破千亿。区块链从"加密原生"走向"全球金融基础设施"。',
+   url:'https://www.rwa.xyz/',
+   fx:'【后续】传统金融机构（贝莱德/摩根大通/花旗）加速上链布局，推动了全球监管框架的完善。MakerDAO以RWA为DAI核心储备，DeFi与TradFi的界限模糊化。【并行】BTC ETF的成功为RWA赛道建立了"传统金融拥抱链上资产"的信心基础。【未来】预计到2030年代币化资产市场规模将达16万亿美元（波士顿咨询估计）。',
+   parent:'merge',edge:'solid'},
+
+  {id:'ai_web3',name:'AI Agents + Web3',year:2026,y:510,level:2,status:'active',impact:8,
+   date:'2025–2026年（新兴赛道）',
+   desc:'AI自主代理拥有链上钱包，可自主交易、投资、治理投票。去中心化AI训练（Bittensor）、链上推理市场和数据主权协议成为新赛道。',
+   url:'https://en.wikipedia.org/wiki/Decentralized_artificial_intelligence',
+   fx:'【后续】AI Agent经济可能催生全新的链上交互范式——机器对机器（M2M）交易量可能超过人类交易。【并行】与RWA赛道互补：AI分析链上RWA数据并自动执行投资策略。【未来】去中心化AI可能解决数据隐私和AI垄断问题，成为Web3最具颠覆性的应用领域。',
+   parent:'merge',edge:'solid'},
+
+  {id:'wc_nft',name:'世界杯 NFT',year:2026,y:600,level:3,status:'highlight',impact:6,
+   date:'2026年6月11日（世界杯开幕日）',
+   desc:'2026年北美世界杯：球星数字卡、精彩瞬间NFT、虚拟门票和球迷社区代币将体育IP与链上所有权深度结合。展示NFT从投机走向实用价值。',
+   url:'https://www.fifa.com/fifaplus/en/tournaments/mens/worldcup/canadamexicousa2026',
+   fx:'【后续】若成功，将为奥运会、NBA等更多体育IP的NFT化提供模板。【并行】同期AI+Web3的发展可能为NFT赋予智能化交互能力（AI驱动的动态NFT）。【未来】体育NFT是"数字收藏品"走向主流消费市场的关键测试场景——连接了数十亿球迷与链上所有权。',
+   parent:'nft_era',edge:'solid'},
+
+  // ── Alt Chains ──
+  {id:'eos',name:'EOS',year:2018,y:790,level:2,status:'dim',impact:5,
+   date:'2018年6月1日（主网上线）',
+   desc:'Dan Larimer设计的DPoS高性能公链，史上最大ICO融40亿美元，号称"百万TPS"。仅21个超级节点，过度中心化。Block.one将ICO资金投入BTC而非生态。',
+   url:'https://eosnetwork.com/',
+   fx:'【后续】EOS的失败成为"高融资≠成功"的经典案例，警醒后来的投资者关注实际执行力而非白皮书承诺。Block.one被SEC罚款2400万美元。【并行】同期Solana/Avalanche等新公链吸取EOS教训，在去中心化和性能之间寻找更好平衡。【未来】EOS社区2021年分叉成立ENF试图重建生态，但复兴前景不明。',
+   parent:'eth',edge:'dashed'},
+
+  {id:'tron',name:'TRON',year:2018,y:832,level:3,status:'dim',impact:4,
+   date:'2018年5月31日（主网上线）',
+   desc:'孙宇晨创建的高TPS公链。凭借极低手续费在USDT转账（TRC-20）占据重要份额——全球大量OTC和发展中国家跨境汇款首选。',
+   url:'https://tron.network/',
+   fx:'【后续】TRC-20 USDT的成功证明了"低成本转账"是真实的市场需求，影响了后续L2和替代链的定位策略。【并行】2022年TRON链上USDT发行量一度超过以太坊，形成了独特的稳定币转账网络。【未来】在USDT转账场景中仍具竞争力，但面临以太坊L2降费后的威胁。',
+   parent:'eth',edge:'dashed'},
+
+  {id:'solana',name:'Solana (PoH)',year:2020,y:790,level:2,status:'active',impact:8,
+   date:'2020年3月16日（主网Beta上线）',
+   desc:'Anatoly Yakovenko推出，独创历史证明（PoH）+Tower BFT，理论TPS超65,000，出块400ms。2021年生态爆发，FTX/Alameda是最大支持者。',
+   url:'https://solana.com/',
+   fx:'【后续】2022年FTX崩盘导致SOL暴跌至8美元，生态面临生死考验；2023年社区驱动的绝地反击成为加密史上最戏剧性的复兴故事。【并行】与以太坊L2在"单片链vs模块化"的架构辩论中对立。【未来】Firedancer客户端和Solana Mobile(dApp Store)可能重新定义高性能链的技术天花板。',
+   parent:'eth',edge:'dashed'},
+
+  {id:'ftx',name:'FTX 崩盘',year:2022,y:832,level:1,status:'crashed',impact:9,
+   date:'2022年11月11日（申请破产）',
+   desc:'全球第二大交易所FTX被曝挪用超80亿客户资金，数天崩盘。SBF被判25年。SOL从260美元跌至8美元。继LUNA后2022年又一记重锤。',
+   url:'https://en.wikipedia.org/wiki/FTX_(company)',
+   fx:'【后续】①Solana生态面临生存危机，但2023年绝地反击；②推动了全球交易所Proof of Reserves风潮；③美国加速加密监管立法（SEC对Binance/Coinbase起诉）。【并行】同月Genesis/Gemini Earn等CeFi机构也出现流动性危机。【未来】SBF案件（2024年判决）成为加密行业法律监管的标志性案例。',
+   parent:'solana',edge:'solid'},
+
+  {id:'sol_rev',name:'Solana 复兴',year:2023,y:790,level:2,status:'active',impact:7,
+   date:'2023年10月–12月（复兴启动期）',
+   desc:'FTX崩盘后绝地反击。Meme文化(Bonk)点燃热情、Jupiter成顶级DEX、DePIN(Helium/Render)迁入、Firedancer独立客户端提升韧性。SOL从8美元反弹超200美元。',
+   url:'https://solana.com/news',
+   fx:'【后续】Solana重新成为以太坊最有力的竞争者，2024年SOL价格突破200美元。Jupiter/Jito/Marinade等原生DeFi协议繁荣。【并行】Meme币热潮（BONK/WIF/POPCAT）带来大量散户用户，与以太坊L2抢夺用户注意力。【未来】Firedancer客户端（Jump Trading开发）有望彻底解决Solana的网络稳定性问题。',
+   parent:'solana',edge:'solid',renaissance:true},
+];
+
+const nodeMap={};
+nodes.forEach(n=>{nodeMap[n.id]=n});
+
+const relinks=[
+  {from:'bancor',to:'uniswap',desc:'AMM理念传承：x·y=k'},
+  {from:'punks',to:'nft_era',desc:'NFT概念从史前到盛世'},
+  {from:'eip86',to:'erc4337',desc:'账户抽象：十年磨一剑'},
+  {from:'plasma',to:'l2_rollups',desc:'L2从Plasma失败到Rollup重构'},
+  {from:'segwit',to:'ordinals',desc:'SegWit+Taproot埋下的种子'},
+];
+
+/* ═══════════════════ SVG SETUP ═══════════════════ */
+const wrapper=document.getElementById('canvas-wrapper');
+const svg=d3.select('#canvas-wrapper').append('svg').attr('id','tree-svg').attr('width',SVG_W).attr('height',SVG_H);
+const defs=svg.append('defs');
+
+function makeGlow(id,std){
+  const f=defs.append('filter').attr('id',id).attr('x','-60%').attr('y','-60%').attr('width','220%').attr('height','220%');
+  f.append('feGaussianBlur').attr('in','SourceGraphic').attr('stdDeviation',std).attr('result','blur');
+  const m=f.append('feMerge');m.append('feMergeNode').attr('in','blur');m.append('feMergeNode').attr('in','SourceGraphic');
+}
+makeGlow('glow-cyan',7);makeGlow('glow-red',6);makeGlow('glow-gold',7);makeGlow('glow-dim',3);
+const glowFor={active:'url(#glow-cyan)',crashed:'url(#glow-red)',dim:'url(#glow-dim)',highlight:'url(#glow-gold)'};
+
+function makeTrunkGrad(id,c){
+  const g=defs.append('linearGradient').attr('id',id).attr('x1','0%').attr('x2','100%');
+  g.append('stop').attr('offset','0%').attr('stop-color',c).attr('stop-opacity',.1);
+  g.append('stop').attr('offset','25%').attr('stop-color',c).attr('stop-opacity',.4);
+  g.append('stop').attr('offset','75%').attr('stop-color',c).attr('stop-opacity',.5);
+  g.append('stop').attr('offset','100%').attr('stop-color',c).attr('stop-opacity',.25);
+}
+makeTrunkGrad('trunk-btc',CLR.cyan);makeTrunkGrad('trunk-eth',CLR.cyan);
+
+const rlGrad=defs.append('linearGradient').attr('id','relink-grad').attr('x1','0%').attr('x2','100%');
+rlGrad.append('stop').attr('offset','0%').attr('stop-color',CLR.cyan).attr('stop-opacity',.05);
+rlGrad.append('stop').attr('offset','50%').attr('stop-color',CLR.cyan).attr('stop-opacity',.6);
+rlGrad.append('stop').attr('offset','100%').attr('stop-color',CLR.cyan).attr('stop-opacity',.05);
+
+const gBg=svg.append('g'),gTrunks=svg.append('g'),gEdges=svg.append('g');
+const gRelinks=svg.append('g'),gNodes=svg.append('g'),gLabels=svg.append('g'),gGrid=svg.append('g');
+
+for(let yr=YEAR_MIN;yr<=YEAR_MAX;yr++){
+  const x=xScale(yr);
+  gBg.append('text').attr('x',x).attr('y',SVG_H-8).attr('text-anchor','middle')
+    .attr('fill','#131315').attr('font-size','56px').attr('font-weight','900').attr('pointer-events','none').text(yr);
+  gGrid.append('line').attr('class','year-grid-line').attr('data-year',yr)
+    .attr('x1',x).attr('x2',x).attr('y1',MARGIN.top).attr('y2',SVG_H-MARGIN.bottom);
+}
+
+gTrunks.append('path').attr('d',`M${xScale(2008)} 150 L${xScale(2026)} 150`)
+  .attr('stroke','url(#trunk-btc)').attr('stroke-width',4.5).attr('fill','none').attr('opacity',.45);
+gTrunks.append('path').attr('d',`M${xScale(2015)} 420 L${xScale(2026)} 420`)
+  .attr('stroke','url(#trunk-eth)').attr('stroke-width',4.5).attr('fill','none').attr('opacity',.4);
+
+function edgePath(s,t){
+  const x1=xScale(s.year),y1=s.y,x2=xScale(t.year),y2=t.y;
+  if(Math.abs(y1-y2)<5)return`M${x1},${y1} L${x2},${y2}`;
+  const mx=(x1+x2)/2;return`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+}
+
+nodes.forEach(n=>{
+  if(!n.parent)return;
+  const src=nodeMap[n.parent];if(!src)return;
+  const isCrashed=n.status==='crashed',isDormant=n.dormant&&!n.renaissance;
+  const color=isCrashed?CLR.red:(isDormant?'#1e1e22':nodeColor(n));
+  const sw=Math.max(1.5,(n.impact||5)*.38);
+  const dashArr=n.edge==='dashed'?'8 5':(isCrashed?'4 3':'');
+  const opacity=isDormant?.1:(n.status==='dim'?.3:.65);
+
+  const p=gEdges.append('path').attr('d',edgePath(src,n)).attr('stroke',color).attr('stroke-width',sw)
+    .attr('fill','none').attr('opacity',opacity).attr('stroke-linecap','round');
+  if(dashArr)p.attr('stroke-dasharray',dashArr);
+
+  if(isCrashed){
+    const mx=(xScale(src.year)+xScale(n.year))/2,my=(src.y+n.y)/2;
+    gEdges.append('line').attr('x1',mx-7).attr('y1',my-7).attr('x2',mx+7).attr('y2',my+7)
+      .attr('stroke',CLR.red).attr('stroke-width',2.5).attr('opacity',.6);
+    gEdges.append('line').attr('x1',mx+7).attr('y1',my-7).attr('x2',mx-7).attr('y2',my+7)
+      .attr('stroke',CLR.red).attr('stroke-width',2.5).attr('opacity',.6);
+  }
+});
+
+relinks.forEach(rl=>{
+  const src=nodeMap[rl.from],tgt=nodeMap[rl.to];if(!src||!tgt)return;
+  const x1=xScale(src.year),y1=src.y,x2=xScale(tgt.year),y2=tgt.y;
+  gRelinks.append('path')
+    .attr('d',`M${x1},${y1} Q${(x1+x2)/2},${Math.min(y1,y2)-65} ${x2},${y2}`)
+    .attr('stroke','url(#relink-grad)').attr('stroke-width',1.8).attr('fill','none')
+    .attr('stroke-dasharray','6 4').attr('class','edge-relink').attr('opacity',.6);
+});
+
+const nodeGroups=gNodes.selectAll('g.node').data(nodes).enter()
+  .append('g').attr('class',d=>`node node-${d.status}`)
+  .attr('transform',d=>`translate(${xScale(d.year)},${d.y})`).style('cursor','pointer');
+
+nodeGroups.each(function(d){
+  const g=d3.select(this),r=sizeMap[d.level]||15,color=nodeColor(d);
+  const isDormant=d.dormant&&!d.renaissance;
+  const baseOp=isDormant?.15:(d.status==='dim'?.5:1);
+
+  if(d.status==='active'||d.status==='highlight'){
+    g.append('circle').attr('r',r+5).attr('fill','none')
+      .attr('stroke',color).attr('stroke-width',1).attr('opacity',.2).attr('class','node-ring');
+  }
+  g.append('circle').attr('r',r).attr('fill',color)
+    .attr('fill-opacity',baseOp*.22).attr('stroke',color)
+    .attr('stroke-width',d.level<=2?2.5:1.5).attr('stroke-opacity',baseOp)
+    .attr('filter',glowFor[d.status]||'').attr('class',d.status==='active'?'node-active':'');
+
+  if(d.status==='crashed'){
+    const s=r*.5;
+    g.append('line').attr('x1',-s).attr('y1',-s).attr('x2',s).attr('y2',s).attr('stroke',CLR.red).attr('stroke-width',2.5).attr('opacity',.8);
+    g.append('line').attr('x1',s).attr('y1',-s).attr('x2',-s).attr('y2',s).attr('stroke',CLR.red).attr('stroke-width',2.5).attr('opacity',.8);
+  }
+  if(d.status==='highlight'){
+    g.append('circle').attr('r',r+10).attr('fill','none').attr('stroke',CLR.gold)
+      .attr('stroke-width',1.2).attr('opacity',.5).attr('stroke-dasharray','4 3').attr('class','edge-relink');
+  }
+});
+
+gLabels.selectAll('text.label').data(nodes).enter().append('text').attr('class','label')
+  .attr('x',d=>xScale(d.year)).attr('y',d=>d.y+sizeMap[d.level]+15)
+  .attr('text-anchor','middle')
+  .attr('fill',d=>{
+    if(d.status==='highlight')return CLR.gold;
+    if(d.status==='crashed')return'#f87171';
+    if(d.status==='dim')return'#666';
+    return'#ccc';
+  })
+  .attr('font-size',d=>d.level<=2?'11px':'9.5px')
+  .attr('font-weight',d=>d.level===1?'700':'500')
+  .attr('opacity',d=>(d.dormant&&!d.renaissance)?.15:.9)
+  .attr('pointer-events','none').text(d=>d.name);
+
+/* ── BREATHING ── */
+gNodes.selectAll('.node-active').each(function(){
+  const c=d3.select(this),r0=+c.attr('r');
+  (function p(){
+    c.transition().duration(2200).ease(d3.easeSinInOut).attr('r',r0+2.5)
+      .transition().duration(2200).ease(d3.easeSinInOut).attr('r',r0).on('end',p);
+  })();
+});
+gNodes.selectAll('.node-ring').each(function(){
+  const ring=d3.select(this),r0=+ring.attr('r');
+  (function e(){
+    ring.transition().duration(2800).ease(d3.easeSinInOut).attr('r',r0+4).attr('opacity',.06)
+      .transition().duration(2800).ease(d3.easeSinInOut).attr('r',r0).attr('opacity',.2).on('end',e);
+  })();
+});
+
+/* ═══════════════════ TOOLTIP ═══════════════════ */
+const tooltip=document.getElementById('tooltip');
+const ttName=tooltip.querySelector('.tt-name');
+const ttDate=tooltip.querySelector('.tt-date');
+const ttDesc=tooltip.querySelector('.tt-desc');
+const ttUrl=tooltip.querySelector('.tt-url');
+const ttImpact=tooltip.querySelector('.tt-impact');
+const ttFormula=tooltip.querySelector('.tt-formula');
+const ttBadge=tooltip.querySelector('.tt-badge');
+const ttClose=tooltip.querySelector('.tt-close');
+let tooltipPinned=false;
+
+ttClose.addEventListener('click',function(e){e.stopPropagation();hideTooltip(true)});
+
+function showTooltip(d,pin){
+  const labels={active:'ACTIVE',crashed:'CRASHED',dim:'DORMANT',highlight:'LATEST'};
+  const color=nodeColor(d);
+  ttName.textContent=d.name;ttName.style.color=color;
+  ttDate.textContent=d.date||`${d.year}年`;
+  ttDesc.textContent=d.desc;
+  ttBadge.textContent=labels[d.status]||d.status;
+  ttBadge.className='tt-badge badge-'+(d.status==='highlight'?'active':d.status);
+  tooltip.style.borderColor=color+'30';
+
+  if(d.url){
+    ttUrl.style.display='block';
+    ttUrl.innerHTML=`<a href="${d.url}" target="_blank" rel="noopener">${d.url}</a>`;
+  } else ttUrl.style.display='none';
+
+  if(d.fx){
+    ttImpact.style.display='block';
+    ttImpact.innerHTML='<b>影响分析</b><br>'+d.fx.replace(/【(后续|并行|未来)】/g,'<br><b>【$1】</b>').replace(/^<br>/,'');
+  } else ttImpact.style.display='none';
+
+  if(d.formula){
+    ttFormula.style.display='block';ttFormula.innerHTML='';
+    try{katex.render(d.formula,ttFormula,{throwOnError:false})}catch(e){ttFormula.textContent=d.formula}
+  } else ttFormula.style.display='none';
+
+  const rect=wrapper.getBoundingClientRect();
+  const nx=xScale(d.year)-wrapper.scrollLeft+rect.left;
+  const ny=d.y-wrapper.scrollTop+rect.top;
+  let tx=nx+sizeMap[d.level]+18,ty=ny-30;
+  if(tx+460>window.innerWidth)tx=nx-476;
+  if(ty+300>window.innerHeight)ty=window.innerHeight-310;
+  if(ty<10)ty=10;
+  tooltip.style.left=tx+'px';tooltip.style.top=ty+'px';
+  tooltip.classList.add('visible');
+  if(pin){tooltipPinned=true;tooltip.classList.add('pinned')}
+}
+function hideTooltip(force){
+  if(tooltipPinned&&!force)return;
+  tooltipPinned=false;
+  tooltip.classList.remove('visible','pinned');
+  tooltip.style.borderColor='';
+}
+
+nodeGroups
+  .on('mouseenter',function(_,d){if(!tooltipPinned){showTooltip(d);d3.select(this).selectAll('circle').transition().duration(150).attr('stroke-width',3.5)}})
+  .on('mouseleave',function(){if(!tooltipPinned){hideTooltip();const dd=d3.select(this).datum();d3.select(this).selectAll('circle').transition().duration(150).attr('stroke-width',dd.level<=2?2.5:1.5)}})
+  .on('click',function(e,d){e.stopPropagation();showTooltip(d,true)});
+svg.on('click',function(){hideTooltip(true)});
+
+/* ═══════════════════ SYNCED TIMELINE ═══════════════════ */
+const tlTrack=document.getElementById('timeline-track');
+tlTrack.style.width=SVG_W+'px';
+const eventsByYear={};
+nodes.forEach(n=>{if(!eventsByYear[n.year])eventsByYear[n.year]=[];eventsByYear[n.year].push(n)});
+
+for(let yr=YEAR_MIN;yr<=YEAR_MAX;yr++){
+  const col=document.createElement('div');
+  col.className='yr-col';col.dataset.year=yr;col.style.left=xScale(yr)+'px';
+
+  const num=document.createElement('div');
+  num.className='yr-num';num.textContent=yr;col.appendChild(num);
+
+  const dots=document.createElement('div');
+  dots.className='yr-dots';
+  (eventsByYear[yr]||[]).forEach(n=>{
+    const dot=document.createElement('div');dot.className='yr-dot';
+    dot.style.background=nodeColor(n);dot.style.boxShadow=`0 0 4px ${nodeColor(n)}`;dots.appendChild(dot);
+  });
+  col.appendChild(dots);
+
+  if((eventsByYear[yr]||[]).length>0){
+    const info=document.createElement('div');info.className='yr-events';
+    eventsByYear[yr].forEach(n=>{
+      const s=document.createElement('span');s.style.color=nodeColor(n);s.textContent=n.name;info.appendChild(s);
+    });
+    col.appendChild(info);
+  }
+
+  col.addEventListener('mouseenter',()=>{
+    d3.selectAll('.year-grid-line').classed('show',false);
+    d3.select(`.year-grid-line[data-year="${yr}"]`).classed('show',true);
+    nodeGroups.each(function(d){
+      if(d.year===yr) d3.select(this).transition().duration(150)
+        .attr('transform',`translate(${xScale(d.year)},${d.y}) scale(1.3)`);
+    });
+  });
+  col.addEventListener('mouseleave',()=>{
+    d3.select(`.year-grid-line[data-year="${yr}"]`).classed('show',false);
+    nodeGroups.each(function(d){
+      if(d.year===yr) d3.select(this).transition().duration(150)
+        .attr('transform',`translate(${xScale(d.year)},${d.y}) scale(1)`);
+    });
+  });
+  col.addEventListener('click',()=>{
+    wrapper.scrollTo({left:Math.max(0,xScale(yr)-wrapper.clientWidth/2),behavior:'smooth'});
+  });
+  tlTrack.appendChild(col);
+}
+
+function syncTimeline(){
+  tlTrack.style.transform=`translateX(${-wrapper.scrollLeft}px)`;
+  const vl=wrapper.scrollLeft,vr=vl+wrapper.clientWidth;
+  document.querySelectorAll('.yr-col').forEach(col=>{
+    const yr=+col.dataset.year,x=xScale(yr);
+    col.querySelector('.yr-num').classList.toggle('in-view',x>=vl-20&&x<=vr+20);
+  });
+}
+wrapper.addEventListener('scroll',syncTimeline);syncTimeline();
+
+/* ── LEGEND ── */
+const legend=document.getElementById('legend');
+[{color:CLR.cyan,label:'Active'},{color:CLR.red,label:'Crashed'},{color:CLR.dim,label:'Dormant'},{color:CLR.gold,label:'Latest'}].forEach(l=>{
+  const d=document.createElement('div');d.className='legend-item';
+  d.innerHTML=`<span class="legend-dot" style="background:${l.color};box-shadow:0 0 6px ${l.color}"></span>${l.label}`;
+  legend.appendChild(d);
+});
+const eSvg=d3.select('#legend').append('svg').attr('width',380).attr('height',14).style('margin-left','10px');
+let ex=0;
+[{dash:'',label:'Hard Fork（实线）'},{dash:'8,5',label:'Derived（虚线）'},{dash:'6,4',label:'Re-link（弧线）'}].forEach(e=>{
+  eSvg.append('line').attr('x1',ex).attr('y1',7).attr('x2',ex+24).attr('y2',7)
+    .attr('stroke',CLR.cyan).attr('stroke-width',1.5).attr('stroke-dasharray',e.dash);
+  eSvg.append('text').attr('x',ex+30).attr('y',11).attr('fill','#666').attr('font-size','9px').text(e.label);
+  ex+=128;
+});
+
+/* ── DORMANT REVEAL ── */
+function checkReveal(){
+  const cx=wrapper.scrollLeft+wrapper.clientWidth/2,curYear=xScale.invert(cx);
+  nodes.forEach(n=>{
+    if(!n.dormant)return;
+    const reveal=curYear>=n.dormant.to-1;
+    gNodes.selectAll('.node').filter(d=>d.id===n.id).select('circle')
+      .transition().duration(600).attr('fill-opacity',reveal?.22:.03).attr('stroke-opacity',reveal?1:.1);
+    gLabels.selectAll('.label').filter(d=>d.id===n.id)
+      .transition().duration(600).attr('opacity',reveal?.9:.1);
+  });
+}
+wrapper.addEventListener('scroll',checkReveal);checkReveal();
+
+/* ── ENTRY ANIMATION ── */
+requestAnimationFrame(()=>{
+  wrapper.scrollTo({left:0,behavior:'instant'});
+  gNodes.selectAll('.node').attr('opacity',0).transition().delay((_,i)=>i*40).duration(700)
+    .ease(d3.easeCubicOut).attr('opacity',1);
+  gEdges.selectAll('path').attr('opacity',0).transition().delay(200).duration(900)
+    .attr('opacity',function(){return +d3.select(this).attr('opacity')||.65});
+  gLabels.selectAll('.label').attr('opacity',0).transition().delay((_,i)=>i*40+250).duration(600)
+    .attr('opacity',d=>(d.dormant&&!d.renaissance)?.1:.9);
+});
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight') wrapper.scrollBy({left:PX_PER_YEAR,behavior:'smooth'});
+  if(e.key==='ArrowLeft')  wrapper.scrollBy({left:-PX_PER_YEAR,behavior:'smooth'});
+});
+</script>
+</body>
+</html>
